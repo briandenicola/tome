@@ -76,7 +76,8 @@ describe("the MCP handshake", () => {
     const tools = Object.fromEntries(body.result.tools.map((t: { name: string; annotations: { readOnlyHint: boolean } }) => [t.name, t.annotations.readOnlyHint]));
     expect(tools).toEqual({
       search_books: true, list_backlog: true, list_reading: true, lookup_isbn: true, add_book: false, queue_book: false,
-      books_read: true, year_review: true,
+      books_read: true, year_review: true, search_library: true, library_facets: true, library_book: true, series_next: true,
+      reading_profile: true,
     });
   });
 
