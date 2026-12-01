@@ -1,7 +1,7 @@
 import { describe, test, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 import { setupTestDatabase, teardownTestDatabase, clearTestDatabase } from "../../helpers/db-setup";
-import { bookRepository, sessionRepository, progressRepository, sourceLinkRepository } from "@/lib/repositories";
+import { bookRepository, sessionRepository, progressRepository, sourceLinkRepository, removedCalibreBookRepository } from "@/lib/repositories";
 import { shelfRepository } from "@/lib/repositories/shelf.repository";
 import { POST as BULK_DELETE } from "@/app/api/books/bulk-delete/route";
 import { GET as IDS } from "@/app/api/books/ids/route";
@@ -9,7 +9,7 @@ import { GET as LIST } from "@/app/api/books/route";
 
 /**
  * Bulk actions from the library: the ids of every book matching the filters (for "select all"), and deleting many
- * books at once, which removes books Tome owns and leaves Calibre's alone.
+ * books at once, wherever they came from. A removed Calibre book stays in Calibre and is noted so the sync skips it.
  */
 
 beforeAll(async () => {
@@ -78,7 +78,7 @@ describe("GET /api/books/ids", () => {
 });
 
 describe("POST /api/books/bulk-delete", () => {
-  test("removes Tome's own books with their sessions, progress and shelf places, and skips Calibre's", async () => {
+  test("removes books from anywhere with their sessions, progress and shelf places, noting Calibre's", async () => {
     const manual = await book("Piranesi", "manual");
     const listened = await book("The Rest Is History", "audiobookshelf");
     const calibre = await book("Dune", "calibre");
@@ -92,15 +92,17 @@ describe("POST /api/books/bulk-delete", () => {
 
     const res = await bulkDelete({ bookIds: [manual.id, listened.id, calibre.id, 99999] });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ removed: [manual.id, listened.id], skippedCalibre: [calibre.id], missing: [99999] });
+    expect(await res.json()).toEqual({ removed: [manual.id, listened.id, calibre.id], removedFromCalibre: [calibre.id], missing: [99999] });
 
     expect(await bookRepository.findById(manual.id)).toBeUndefined();
     expect(await bookRepository.findById(listened.id)).toBeUndefined();
-    expect(await bookRepository.findById(calibre.id)).toBeDefined();
+    expect(await bookRepository.findById(calibre.id)).toBeUndefined();
     expect(await sessionRepository.findAllByBookId(manual.id)).toEqual([]);
+    expect(await sessionRepository.findAllByBookId(calibre.id)).toEqual([]);
     expect(await progressRepository.findByBookId(manual.id)).toEqual([]);
     expect(await shelfRepository.isBookOnShelf(shelf.id, manual.id)).toBe(false);
-    expect(await shelfRepository.isBookOnShelf(shelf.id, calibre.id)).toBe(true);
+    expect(await shelfRepository.isBookOnShelf(shelf.id, calibre.id)).toBe(false);
+    expect(await removedCalibreBookRepository.calibreIds()).toEqual(new Set([calibre.calibreId]));
     expect((await sourceLinkRepository.findById(link.id))?.bookId).toBeNull();
   });
 

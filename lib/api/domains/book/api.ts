@@ -51,6 +51,16 @@ import type {
  *   notes: 'Great chapter!'
  * });
  */
+/** A Calibre book removed from Tome, as Settings lists it. */
+export interface RemovedCalibreBookInfo {
+  id: number;
+  calibreId: number;
+  title: string;
+  authors: string[];
+  /** ISO 8601. */
+  removedAt: string;
+}
+
 export const bookApi = {
   /**
    * Update book status (to-read, read-next, reading, read, dnf)
@@ -177,6 +187,24 @@ export const bookApi = {
     return baseApiClient["delete"]<undefined, DeleteProgressResponse>(
       `/api/books/${bookId}/progress/${progressId}`
     );
+  },
+
+  /**
+   * Remove a book from Tome, wherever it came from, with its reading history. A Calibre book stays in Calibre and is
+   * left out of later syncs until it's restored in Settings.
+   */
+  remove: (bookId: string | number): Promise<{ success: true; fromCalibre: boolean }> => {
+    return baseApiClient["delete"]<undefined, { success: true; fromCalibre: boolean }>(`/api/books/${bookId}`);
+  },
+
+  /** The Calibre books removed from Tome. */
+  listRemovedCalibre: (): Promise<{ books: RemovedCalibreBookInfo[] }> => {
+    return baseApiClient["get"]<{ books: RemovedCalibreBookInfo[] }>(`/api/books/removed`);
+  },
+
+  /** Lets a removed Calibre book come back; Tome syncs Calibre at once unless a sync is already running. */
+  restoreCalibre: (calibreId: number): Promise<{ success: true; synced: boolean }> => {
+    return baseApiClient["delete"]<undefined, { success: true; synced: boolean }>(`/api/books/removed/${calibreId}`);
   },
 
   /**

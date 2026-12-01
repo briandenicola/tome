@@ -10,10 +10,12 @@ interface RemoveBookModalProps {
   onConfirm: () => Promise<void>;
   bookTitle: string;
   totalReads: number;
+  /** A Calibre book: it stays in Calibre, and the sync leaves it out until it's restored. */
+  fromCalibre?: boolean;
 }
 
-/** Confirms removing a book added by hand: it takes the book's reading history with it. */
-export default function RemoveBookModal({ isOpen, onClose, onConfirm, bookTitle, totalReads }: RemoveBookModalProps) {
+/** Confirms removing a book from Tome: it takes the book's reading history with it. */
+export default function RemoveBookModal({ isOpen, onClose, onConfirm, bookTitle, totalReads, fromCalibre = false }: RemoveBookModalProps) {
   const [removing, setRemoving] = useState(false);
   const confirm = async () => {
     setRemoving(true);
@@ -49,6 +51,13 @@ export default function RemoveBookModal({ isOpen, onClose, onConfirm, bookTitle,
           <li>its cover, and its place on your shelves</li>
         </ul>
         <p>Your reading stats will no longer count it. This can&apos;t be undone.</p>
+        {fromCalibre && (
+          <p>
+            The book stays in your Calibre library, untouched, and Tome stops syncing it. To bring it back, restore it
+            under <span className="font-semibold">Settings → Removed Calibre books</span>; it returns without this
+            reading history.
+          </p>
+        )}
       </div>
     </BaseModal>
   );

@@ -12,7 +12,7 @@ interface BulkDeleteBooksModalProps {
   onConfirm: () => void;
 }
 
-/** Confirms deleting the selected books. Calibre books are skipped, and the person is told so before and after. */
+/** Confirms deleting the selected books, wherever they came from. */
 export function BulkDeleteBooksModal({ isOpen, onClose, bookCount, deleting, onConfirm }: BulkDeleteBooksModalProps) {
   const books = `${bookCount} ${bookCount === 1 ? "book" : "books"}`;
   return (
@@ -38,13 +38,13 @@ export function BulkDeleteBooksModal({ isOpen, onClose, bookCount, deleting, onC
         <div className="flex items-start gap-3 p-4 bg-red-500/10 border border-red-500/20 rounded-lg">
           <AlertTriangle className="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" />
           <p className="text-sm text-[var(--foreground)]">
-            Books added by hand or from Audiobookshelf or Grimmory are removed from Tome with their reading sessions,
-            progress, shelf places and covers. This can&apos;t be undone.
+            The books are removed from Tome with their reading sessions, progress, shelf places and covers. This
+            can&apos;t be undone.
           </p>
         </div>
         <p className="text-sm text-foreground/70">
-          Calibre books are skipped: Tome doesn&apos;t change your Calibre library, and a Calibre book removed here would
-          come back on the next sync without its reading history. Remove those in Calibre.
+          Calibre books stay in your Calibre library, untouched, and Tome stops syncing them. Restore one under
+          Settings → Removed Calibre books to bring it back, without its old reading history.
         </p>
       </div>
     </BaseModal>

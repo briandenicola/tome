@@ -6,6 +6,7 @@ import { TimezoneSettings } from "@/components/Settings/TimezoneSettings";
 import { PageHeader } from "@/components/Layout/PageHeader";
 import { VersionSettings } from "@/components/Settings/VersionSettings";
 import { ApiTokenSettings } from "@/components/Settings/ApiTokenSettings";
+import { RemovedCalibreBooksSettings } from "@/components/Settings/RemovedCalibreBooksSettings";
 import { usePageTitle } from "@/lib/hooks/usePageTitle";
 
 export default function SettingsPage() {
@@ -27,6 +28,9 @@ export default function SettingsPage() {
 
       {/* API tokens for other apps */}
       <ApiTokenSettings />
+
+      {/* Calibre books removed from Tome, to restore */}
+      <RemovedCalibreBooksSettings />
 
       {/* Version Information */}
       <VersionSettings />

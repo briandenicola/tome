@@ -1,6 +1,7 @@
 import { getLogger } from "@/lib/logger";
 import { NextRequest, NextResponse } from "next/server";
 import { bookService } from "@/lib/services/book.service";
+import { bookRemovalService, BookRemovalError } from "@/lib/services/book-removal.service";
 
 export const dynamic = 'force-dynamic';
 
@@ -55,5 +56,24 @@ export async function PATCH(request: NextRequest, props: { params: Promise<{ id:
     }
 
     return NextResponse.json({ error: "Failed to update book" }, { status: 500 });
+  }
+}
+
+/**
+ * DELETE /api/books/:id
+ * Removes the book, wherever it came from, with its reading sessions, progress, shelf places and cover. A Calibre book
+ * stays in Calibre and is left out of later syncs; Settings can restore it.
+ */
+export async function DELETE(_request: NextRequest, props: { params: Promise<{ id: string }> }) {
+  const bookId = Number((await props.params).id);
+  if (!Number.isInteger(bookId) || bookId < 1) {
+    return NextResponse.json({ error: "Invalid book ID format" }, { status: 400 });
+  }
+  try {
+    return NextResponse.json({ success: true, ...(await bookRemovalService.remove(bookId)) });
+  } catch (error) {
+    if (error instanceof BookRemovalError) return NextResponse.json({ error: error.message }, { status: error.status });
+    getLogger().error({ err: error, bookId }, "Error removing book");
+    return NextResponse.json({ error: "Failed to remove the book" }, { status: 500 });
   }
 }

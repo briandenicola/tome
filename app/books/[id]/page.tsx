@@ -20,7 +20,6 @@ import ArchiveSessionModal from "@/components/Modals/ArchiveSessionModal";
 import PageCountEditModal from "@/components/Modals/PageCountEditModal";
 import ManualBookModal from "@/components/Modals/ManualBookModal";
 import RemoveBookModal from "@/components/Modals/RemoveBookModal";
-import { manualBookApi } from "@/lib/api";
 
 const SOURCE_LABELS: Record<string, string> = {
   manual: "Added by hand",
@@ -517,6 +516,15 @@ export default function BookDetailPage() {
                 </button>
               </div>
             )}
+            {book.source === "calibre" && (
+              <div className="flex flex-wrap items-center justify-center md:justify-start gap-3 text-xs md:text-sm font-medium mb-3 text-[var(--subheading-text)]">
+                <span>From Calibre</span>
+                <span className="text-[var(--border-color)]">•</span>
+                <button type="button" onClick={() => setRemovingBook(true)} className="text-red-600 dark:text-red-500 hover:underline font-semibold">
+                  Remove from Tome
+                </button>
+              </div>
+            )}
 
             {/* Metadata */}
             <div className="flex flex-wrap items-center justify-center md:justify-start gap-2 md:gap-3 text-xs md:text-sm font-medium">
@@ -810,24 +818,26 @@ export default function BookDetailPage() {
               invalidateBookQueries(queryClient, bookId);
             }}
           />
-          <RemoveBookModal
-            isOpen={removingBook}
-            onClose={() => setRemovingBook(false)}
-            bookTitle={book.title}
-            totalReads={book.totalReads ?? 0}
-            onConfirm={async () => {
-              try {
-                await manualBookApi.remove(book.id);
-                toast.success(`Removed "${book.title}".`);
-                queryClient.invalidateQueries();
-                router.push("/library");
-              } catch (error) {
-                toast.error(error instanceof Error ? error.message : "Couldn't remove the book.");
-              }
-            }}
-          />
         </>
       )}
+
+      <RemoveBookModal
+        isOpen={removingBook}
+        onClose={() => setRemovingBook(false)}
+        bookTitle={book.title}
+        totalReads={book.totalReads ?? 0}
+        fromCalibre={book.source === "calibre"}
+        onConfirm={async () => {
+          try {
+            await bookApi.remove(book.id);
+            toast.success(`Removed "${book.title}".`);
+            queryClient.invalidateQueries();
+            router.push("/library");
+          } catch (error) {
+            toast.error(error instanceof Error ? error.message : "Couldn't remove the book.");
+          }
+        }}
+      />
 
       <PageCountEditModal
         isOpen={showPageCountModal}
