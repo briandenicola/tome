@@ -486,14 +486,14 @@ describe("Consolidated Stats Counting", () => {
     });
 
     test("calculates avgPagesPerDay from recent progress", async () => {
-      const { year } = getCurrentDateParts();
-
       const book = insertBook({ title: "Book", calibreId: 1 });
       const sessionId = insertSession({ bookId: book, status: "reading" });
 
-      // Add progress on two distinct days within the last 30 days
-      const recentDay1 = `${year}-${String(new Date().getMonth() + 1).padStart(2, "0")}-${String(Math.max(1, new Date().getDate() - 2)).padStart(2, "0")}`;
-      const recentDay2 = `${year}-${String(new Date().getMonth() + 1).padStart(2, "0")}-${String(Math.max(1, new Date().getDate() - 1)).padStart(2, "0")}`;
+      // Two distinct days within the last 30, in the service's default timezone. Counting back in real days (not by
+      // clamping the day of the month) keeps them distinct on the 1st and 2nd of a month.
+      const daysAgo = (n: number) => formatInTimeZone(new Date(Date.now() - n * 86_400_000), "America/New_York", "yyyy-MM-dd");
+      const recentDay1 = daysAgo(2);
+      const recentDay2 = daysAgo(1);
 
       insertProgressLog({ bookId: book, sessionId, progressDate: recentDay1, currentPage: 60, pagesRead: 60 });
       insertProgressLog({ bookId: book, sessionId, progressDate: recentDay2, currentPage: 100, pagesRead: 40 });
