@@ -204,6 +204,12 @@ export class SourceSyncService {
     const link = await sourceLinkRepository.findItem(source.id, item.externalId);
     const seen = { lastProgress: item.progress, lastFinished: item.finished, lastSeenAt: new Date() };
 
+    // Its Calibre book was removed from Tome: keep up with where the reading is, but don't bring the book back.
+    if (link && link.removedCalibreId !== null) {
+      await sourceLinkRepository.update(link.id, seen);
+      return;
+    }
+
     if (baseline && !link) {
       // First sync: record where everything is. A book Tome has is linked; nothing is logged or added.
       const detailed = await this.detailed(source, item);
@@ -272,7 +278,7 @@ export class SourceSyncService {
     result: SourceSyncResult
   ): Promise<void> {
     const link = await sourceLinkRepository.findItem(source.id, item.externalId);
-    if (link?.queuedAt) return;
+    if (link?.queuedAt || (link && link.removedCalibreId !== null)) return;
 
     let bookId = link?.bookId ?? null;
     let matchedBy: SourceLink["matchedBy"] = link?.matchedBy ?? null;
@@ -498,9 +504,10 @@ export class SourceSyncService {
     if (waitingOnShelf) {
       // Matched or added from the shelf list: it goes in the backlog, as a matched shelf book would have.
       await this.queueBook(bookId, source.backlog?.status ?? "to-read", added);
-      return (await sourceLinkRepository.update(link.id, { bookId, matchedBy: "person", queuedAt: new Date(), shelvedAt: null }))!;
+      return (await sourceLinkRepository.update(link.id, { bookId, matchedBy: "person", queuedAt: new Date(), shelvedAt: null, removedCalibreId: null }))!;
     }
-    return (await sourceLinkRepository.update(link.id, { bookId, matchedBy: "person" }))!;
+    // A person's match wins over a removed book's mark.
+    return (await sourceLinkRepository.update(link.id, { bookId, matchedBy: "person", removedCalibreId: null }))!;
   }
 }
 

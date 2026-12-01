@@ -1,4 +1,4 @@
-import { bookRepository, removedCalibreBookRepository } from "@/lib/repositories";
+import { bookRepository, removedCalibreBookRepository, sourceLinkRepository } from "@/lib/repositories";
 import type { RemovedCalibreBook } from "@/lib/db/schema/removed-calibre-books";
 import { deleteCover } from "@/lib/covers/manual-covers";
 import { coverCache } from "@/lib/cache/cover-cache";
@@ -6,8 +6,8 @@ import { getLogger } from "@/lib/logger";
 
 /**
  * Removing books from Tome, whatever they came from. A book goes with its reading sessions, progress, shelf places and
- * cover. Calibre isn't touched: a Calibre book is noted as removed so the Calibre sync doesn't add it again, and it
- * can be restored from Settings.
+ * cover. Calibre isn't touched: a Calibre book is noted as removed so the Calibre sync doesn't add it again, nor the
+ * reading-app sync through its Audiobookshelf or Grimmory items, and it can be restored from Settings.
  */
 
 /** A request that can't be done: the message says why. */
@@ -43,6 +43,8 @@ export class BookRemovalService {
       // books Tome doesn't have.
       if (book.calibreId !== null && book.calibreId !== undefined) {
         await removedCalibreBookRepository.record({ calibreId: book.calibreId, title: book.title, authors: book.authors ?? [] });
+        // Its Audiobookshelf or Grimmory items would otherwise add it back on new reading.
+        await sourceLinkRepository.markRemovedWithCalibreBook(id, book.calibreId);
         out.removedFromCalibre.push(id);
       }
       await bookRepository.delete(id);
@@ -71,6 +73,7 @@ export class BookRemovalService {
     if (!(await removedCalibreBookRepository.restore(calibreId))) {
       throw new BookRemovalError("That Calibre book wasn't removed from Tome.", 404);
     }
+    await sourceLinkRepository.clearRemovedCalibre(calibreId);
     getLogger().info({ calibreId }, "Restored a removed Calibre book");
   }
 }
