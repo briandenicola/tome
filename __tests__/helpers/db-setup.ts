@@ -145,6 +145,7 @@ export async function clearTestDatabase(dbInstanceOrPath: TestDatabaseInstance |
     const streaksResult = rawDb.prepare("DELETE FROM streaks").run();
     const goalsResult = rawDb.prepare("DELETE FROM reading_goals").run();
     rawDb.prepare("DELETE FROM api_tokens").run();
+    rawDb.prepare("DELETE FROM removed_calibre_books").run();
 
     // console.log(
     //   `[clearTestDatabase] Deleted: ${progressResult.changes} progress, ` +

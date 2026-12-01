@@ -1,0 +1,1 @@
+ALTER TABLE `source_links` ADD `removed_calibre_id` integer;

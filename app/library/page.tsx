@@ -597,14 +597,13 @@ function LibraryPageContent() {
         body: JSON.stringify({ bookIds: Array.from(selectedIds) }),
       });
       if (!response.ok) throw new Error();
-      const result: { removed: number[]; skippedCalibre: number[] } = await response.json();
-      const skipped = result.skippedCalibre.length;
-      if (result.removed.length > 0) {
-        toast.success(`Deleted ${plural(result.removed.length)}` + (skipped > 0 ? `; skipped ${skipped} from Calibre` : ""));
-      } else {
-        toast.info(`Nothing deleted: ${skipped === 1 ? "that book is" : "those books are"} from Calibre`);
-      }
-      setSelectedIds(new Set(result.skippedCalibre));
+      const result: { removed: number[]; removedFromCalibre: number[] } = await response.json();
+      const fromCalibre = result.removedFromCalibre.length;
+      toast.success(
+        `Deleted ${plural(result.removed.length)}` +
+          (fromCalibre > 0 ? `; ${fromCalibre} from Calibre won't sync back (restore in Settings)` : "")
+      );
+      setSelectedIds(new Set());
       setBulkModal(null);
       libraryService.clearCache();
       await refresh();

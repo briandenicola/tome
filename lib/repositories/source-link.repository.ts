@@ -25,6 +25,16 @@ export class SourceLinkRepository extends BaseRepository<SourceLink, NewSourceLi
     return this.getDatabase().select().from(sourceLinks).where(eq(sourceLinks.bookId, bookId)).orderBy(asc(sourceLinks.id)).all();
   }
 
+  /** Marks the items counting toward a Calibre book that's being removed, so the sync leaves them alone. */
+  async markRemovedWithCalibreBook(bookId: number, calibreId: number): Promise<void> {
+    this.getDatabase().update(sourceLinks).set({ removedCalibreId: calibreId }).where(eq(sourceLinks.bookId, bookId)).run();
+  }
+
+  /** Lets the sync match the items of a restored Calibre book again. */
+  async clearRemovedCalibre(calibreId: number): Promise<void> {
+    this.getDatabase().update(sourceLinks).set({ removedCalibreId: null }).where(eq(sourceLinks.removedCalibreId, calibreId)).run();
+  }
+
   /** Forgets that items no longer on the app's shelf were waiting there to be matched. */
   async clearShelvedExcept(source: ReadingSourceId, onShelf: string[]): Promise<void> {
     this.getDatabase()

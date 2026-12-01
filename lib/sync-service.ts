@@ -1,5 +1,5 @@
 import { getAllBooks, getBookTags, getAllBookTags, getBooksCount, CalibreBook, PaginationOptions } from "@/lib/db/calibre";
-import { bookRepository, sessionRepository } from "@/lib/repositories";
+import { bookRepository, sessionRepository, removedCalibreBookRepository } from "@/lib/repositories";
 import type { NewBook } from "@/lib/db/schema/books";
 import type { NewReadingSession } from "@/lib/db/schema/reading-sessions";
 import { getLogger } from "@/lib/logger";
@@ -140,6 +140,9 @@ export async function syncCalibreLibrary(
     let syncedCount = 0;
     let updatedCount = 0;
     const allCalibreIds: number[] = []; // Track all Calibre IDs for orphan detection
+    // Calibre books the person removed from Tome: left out, so they stay removed
+    const removedCalibreIds = await removedCalibreBookRepository.calibreIds();
+    let skippedRemovedCount = 0;
 
     for (let chunkIndex = 0; chunkIndex < numChunks; chunkIndex++) {
       const chunkStartTime = Date.now();
@@ -210,8 +213,12 @@ export async function syncCalibreLibrary(
       let chunkUpdatedCount = 0;
 
       for (const calibreBook of calibreBooks) {
-        const tags = allTagsMap.get(calibreBook.id) || [];
         const existingBook = existingBooksMap.get(calibreBook.id);
+        if (!existingBook && removedCalibreIds.has(calibreBook.id)) {
+          skippedRemovedCount++;
+          continue;
+        }
+        const tags = allTagsMap.get(calibreBook.id) || [];
 
         // Parse authors from Calibre
         const authors = calibreBook.authors
@@ -329,7 +336,8 @@ export async function syncCalibreLibrary(
         totalBooks, 
         durationSec: bookProcessingDuration, 
         newBooks: syncedCount, 
-        updatedBooks: updatedCount 
+        updatedBooks: updatedCount,
+        skippedRemoved: skippedRemovedCount,
       },
       `[Sync:Books] Processed ${syncedCount + updatedCount}/${totalBooks} books in ${bookProcessingDuration}s (${syncedCount} new, ${updatedCount} updated)`
     );

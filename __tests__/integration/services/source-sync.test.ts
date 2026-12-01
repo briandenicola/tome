@@ -6,6 +6,7 @@ import { formatInTimeZone } from "date-fns-tz";
 import { setupTestDatabase, teardownTestDatabase, clearTestDatabase } from "../../helpers/db-setup";
 import { bookRepository, progressRepository, sessionRepository, sourceLinkRepository } from "@/lib/repositories";
 import { BookIndex, SourceSyncService, normalizeIsbn, normalizeTitle, surname } from "@/lib/services/source-sync.service";
+import { bookRemovalService } from "@/lib/services/book-removal.service";
 import { mapAbsItem, mapAbsProgress } from "@/lib/sources/audiobookshelf";
 import { grimmory, mapGrimmoryBooks, resetGrimmoryToken } from "@/lib/sources/grimmory";
 import type { ReadingSource, SourceItem } from "@/lib/sources/types";
@@ -389,5 +390,36 @@ describe("syncing", () => {
     await service.sync("audiobookshelf");
     expect(await logsOf(wrong.id)).toHaveLength(0);
     expect((await logsOf(right.id)).map((l) => l.currentPercentage)).toEqual([20]);
+  });
+});
+
+describe("a removed Calibre book", () => {
+  test("isn't brought back by new reading in the app, until it's restored", async () => {
+    const book = await tomeBook("Piranesi", ["Susanna Clarke"], { calibreId: 7, source: "calibre", path: "x" });
+    const source = fakeSource();
+    const service = new SourceSyncService({ audiobookshelf: source, grimmory: source });
+    source.set([item("li_1", { progress: 10 })]);
+    await service.sync("audiobookshelf");
+
+    await bookRemovalService.remove(book.id);
+    source.set([item("li_1", { progress: 50 })]);
+    const result = await service.sync("audiobookshelf");
+    expect(result).toMatchObject({ added: 0, updated: 0 });
+    expect(await bookRepository.findAll()).toEqual([]);
+    expect(await sourceLinkRepository.findItem("audiobookshelf", "li_1")).toMatchObject({ bookId: null, removedCalibreId: 7, lastProgress: 50 });
+
+    // Nor by the book sitting on the app's to-read shelf.
+    const shelved = { ...source, backlog: { name: "the Kobo shelf", status: "to-read" as const, items: async () => [item("li_1", { progress: 50 })] } };
+    const withShelf = await new SourceSyncService({ audiobookshelf: shelved, grimmory: shelved }).sync("audiobookshelf");
+    expect(withShelf).toMatchObject({ queued: 0, unmatched: 0, added: 0 });
+    expect(await sourceLinkRepository.findItem("audiobookshelf", "li_1")).toMatchObject({ bookId: null, queuedAt: null, shelvedAt: null });
+
+    // Restored, the Calibre sync adds the book again; the app's next reading finds it rather than adding a copy.
+    await bookRemovalService.restoreCalibre(7);
+    const back = await tomeBook("Piranesi", ["Susanna Clarke"], { calibreId: 7, source: "calibre", path: "x" });
+    source.set([item("li_1", { progress: 60 })]);
+    await service.sync("audiobookshelf");
+    expect(await sourceLinkRepository.findItem("audiobookshelf", "li_1")).toMatchObject({ bookId: back.id, removedCalibreId: null });
+    expect((await bookRepository.findAll()).map((b) => b.id)).toEqual([back.id]);
   });
 });

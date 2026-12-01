@@ -36,6 +36,11 @@ export const sourceLinks = sqliteTable(
      * it lists these for the person to match, add or ignore. Cleared once they do, or when it leaves the shelf.
      */
     shelvedAt: integer("shelved_at", { mode: "timestamp" }),
+    /**
+     * Set when the Calibre book this item counted toward was removed from Tome: the Calibre id it had. The sync leaves
+     * the item alone (no re-matching, no adding it back, no queuing it from a shelf) until the book is restored.
+     */
+    removedCalibreId: integer("removed_calibre_id"),
     createdAt: integer("created_at", { mode: "timestamp" }).notNull().default(sql`(unixepoch())`),
   },
   (table) => ({

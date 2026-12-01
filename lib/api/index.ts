@@ -20,7 +20,7 @@
 export { baseApiClient, BaseApiClient, ApiError } from "./base-client";
 
 // Re-export domain API helpers
-export { bookApi } from "./domains/book";
+export { bookApi, type RemovedCalibreBookInfo } from "./domains/book";
 export { goalsApi } from "./domains/goals";
 export { streakApi } from "./domains/streak";
 export { dashboardApi } from "./domains/dashboard";
