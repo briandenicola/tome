@@ -183,10 +183,19 @@ export class ReadingGoalRepository extends BaseRepository<
    * Returns books with completedDate as string (YYYY-MM-DD)
    * Only returns sessions with status='read' (excludes DNF, reading, etc.)
    */
-  async getBooksByCompletionYear(
-    userId: number | null,
-    year: number
-  ): Promise<Array<Book & { completedDate: string; sessionId: number; startedDate: string | null; sessionNumber: number; format: string | null }>> {
+  async getBooksByCompletionYear(userId: number | null, year: number): Promise<CompletedRead[]> {
+    return this.endedReads(userId, "read", year) as Promise<CompletedRead[]>;
+  }
+
+  /**
+   * Every read that ended, in any year, most recent first: finished ("read") or dropped ("dnf"). A dropped read may
+   * have no end date.
+   */
+  async getEndedReads(userId: number | null, status: "read" | "dnf"): Promise<EndedRead[]> {
+    return this.endedReads(userId, status, null);
+  }
+
+  private async endedReads(userId: number | null, status: "read" | "dnf", year: number | null): Promise<EndedRead[]> {
     const db = this.getDatabase();
 
     const results = db
@@ -229,17 +238,23 @@ export class ReadingGoalRepository extends BaseRepository<
           userId === null
             ? isNull(readingSessions.userId)
             : eq(readingSessions.userId, userId),
-          eq(readingSessions.status, "read"),
-          isNotNull(readingSessions.completedDate),
-          isValidDateFormat(readingSessions.completedDate),
-          sql`substr(${readingSessions.completedDate}, 1, 4) = ${year.toString()}`
+          eq(readingSessions.status, status),
+          ...(status === "read" || year !== null
+            ? [isNotNull(readingSessions.completedDate), isValidDateFormat(readingSessions.completedDate)]
+            : []),
+          ...(year !== null ? [sql`substr(${readingSessions.completedDate}, 1, 4) = ${year.toString()}`] : [])
         )
       )
       .orderBy(desc(readingSessions.completedDate))
       .all();
 
-    return results as unknown as Array<Book & { completedDate: string; sessionId: number; startedDate: string | null; sessionNumber: number; format: string | null }>;
+    return results as unknown as EndedRead[];
   }
 }
+
+/** A read that ended: the book, with when and how that read went. */
+export type EndedRead = Book & { completedDate: string | null; sessionId: number; startedDate: string | null; sessionNumber: number; format: string | null };
+/** A finished read, which always has its finish date. */
+export type CompletedRead = EndedRead & { completedDate: string };
 
 export const readingGoalRepository = new ReadingGoalRepository();

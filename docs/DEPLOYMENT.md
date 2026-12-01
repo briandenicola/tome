@@ -129,6 +129,13 @@ Tome is an [MCP](https://modelcontextprotocol.io) server at `/api/mcp`, so an AI
 | `queue_book` | Puts a book Tome has into to-read or read-next. Books being read, finished or dropped are left alone; change those in Tome | write |
 | `books_read` | The books finished in a year (`year`, default this year), with start and finish dates, days taken, rating, pages, format and tags, and a summary. The same as the reading report | read |
 | `year_review` | A year summed up (`year`, default this year), as on the Year in review page: totals, books per month, highlights, favourites, top authors and tags, formats | read |
+| `reading_profile` | Your taste from everything finished in Tome (`since` a year, for recent taste): top authors and tags with their average rating, favourites, least liked, re-reads, dropped books, lengths, formats, books per year | read |
+| `search_library` | Searches your whole Grimmory library, read or not, by text and facets (`genre:`, `author:`, `tag:`, `series:`...). Each book has genres, tags, moods, pages and Grimmory's ratings, and `tome`: its status, times read and rating in Tome, or null when Tome doesn't have it. Books already read, being read or dropped are hidden unless `includeRead` | read, Grimmory |
+| `library_facets` | The genres, tags, moods, authors and series in Grimmory, with counts: the names `search_library` filters by | read, Grimmory |
+| `library_book` | One Grimmory book with its description, and what Tome knows of it | read, Grimmory |
+| `series_next` | For the series you've been reading in Tome, the next book in Grimmory you haven't read; `gaps` lists series whose next book isn't in Grimmory | read, Grimmory |
+
+The library tools are for recommendations: an agent can read your taste with `reading_profile` and `series_next`, then look through Grimmory with `search_library`. They need Grimmory set up (see [Reading apps](#reading-apps)) and read it live each time; nothing from the library is copied into Tome. They use Grimmory's `/api/v1/books/page`, `/api/v1/books/facets` and `/api/v1/books/{id}` (Grimmory 3.5), which Grimmory calls unstable, so a Grimmory upgrade can break them before it breaks progress sync. A library book matches a Tome book by sync link, else ISBN, else title and an author's surname.
 
 Make a token under **Settings → API tokens** (Write to add books, Read to only look) and give the client the URL and the header. For Claude Code:
 

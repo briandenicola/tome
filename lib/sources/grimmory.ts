@@ -87,8 +87,11 @@ async function signIn(): Promise<string> {
   return token;
 }
 
-/** A Grimmory request with the token, signing in first, and once more if the token has expired. */
-async function get<T>(path: string): Promise<T> {
+/**
+ * A Grimmory GET with the token, signing in first, and once more if the token has expired. `path` starts at /api and
+ * carries its query.
+ */
+export async function grimmoryGet<T>(path: string): Promise<T> {
   const attempt = async (t: string) => requestJson<T>("Grimmory", `${base()}${path}`, { headers: { authorization: `Bearer ${t}` } });
   try {
     return await attempt(token ?? (await signIn()));
@@ -105,7 +108,7 @@ async function get<T>(path: string): Promise<T> {
 async function allBooks(query: string): Promise<GrimmoryBookSummary[]> {
   const books: GrimmoryBookSummary[] = [];
   for (let page = 0; page < 400; page++) {
-    const body = await get<{ content?: GrimmoryBookSummary[]; hasNext?: boolean }>(`/api/v1/app/books?${query}&page=${page}&size=${PAGE_SIZE}`);
+    const body = await grimmoryGet<{ content?: GrimmoryBookSummary[]; hasNext?: boolean }>(`/api/v1/app/books?${query}&page=${page}&size=${PAGE_SIZE}`);
     books.push(...(body.content ?? []));
     if (!body.hasNext) break;
   }
@@ -114,18 +117,21 @@ async function allBooks(query: string): Promise<GrimmoryBookSummary[]> {
 
 /** The books on the person's Kobo shelf, read or not; none when there's no Kobo shelf. */
 export async function koboShelfBooks(): Promise<SourceItem[]> {
-  const shelves = await get<Array<{ id: number; name?: string }>>("/api/v1/app/shelves");
+  const shelves = await grimmoryGet<Array<{ id: number; name?: string }>>("/api/v1/app/shelves");
   const kobo =
     (shelves ?? []).find((s) => s.name === KOBO_SHELF_NAME) ?? (shelves ?? []).find((s) => s.name?.trim().toLowerCase() === KOBO_SHELF_NAME.toLowerCase());
   if (!kobo) return [];
   return mapGrimmoryBooks(await allBooks(`shelfId=${encodeURIComponent(String(kobo.id))}`), { withoutReading: true });
 }
 
+/** Whether Grimmory's address and credentials are set. */
+export const grimmoryConfigured = () =>
+  !!baseUrl(process.env.GRIMMORY_URL) && !!process.env.GRIMMORY_USERNAME?.trim() && !!process.env.GRIMMORY_PASSWORD;
+
 export const grimmory: ReadingSource = {
   id: "grimmory",
   name: "Grimmory",
-  configured: () =>
-    !!baseUrl(process.env.GRIMMORY_URL) && !!process.env.GRIMMORY_USERNAME?.trim() && !!process.env.GRIMMORY_PASSWORD,
+  configured: grimmoryConfigured,
 
   async items() {
     return mapGrimmoryBooks(await allBooks(GRIMMORY_STATUSES.map((s) => `status=${s}`).join("&")));

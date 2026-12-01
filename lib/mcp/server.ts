@@ -4,9 +4,10 @@ import { lookupIsbn } from "@/lib/services/isbn-lookup.service";
 import { getLogger } from "@/lib/logger";
 import { buildReadingReport } from "@/lib/services/reading-report.service";
 import { buildYearReview } from "@/lib/services/year-review.service";
+import { libraryService, LibraryError } from "@/lib/services/library.service";
 
 /**
- * Tome's MCP server: the backlog tools and the year's reading, spoken over JSON-RPC as the Model Context Protocol's Streamable HTTP transport
+ * Tome's MCP server: the backlog tools, the year's reading, and the Grimmory library for recommendations, spoken over JSON-RPC as the Model Context Protocol's Streamable HTTP transport
  * describes, without sessions or streaming (every answer is a single JSON response). Tools that change anything need
  * write access; a read API token can search and list.
  */
@@ -20,7 +21,13 @@ const INSTRUCTIONS =
   "whether Tome already has it (Calibre books are in Tome already); if it does, queue_book it instead of adding a copy. " +
   "lookup_isbn fills in a book's details from Open Library. list_reading shows what is being read now and how far " +
   "along each book is; search_books shows the same progress for any book being read. For what has been read, " +
-  "books_read lists the books finished in a year and year_review sums the year up.";
+  "books_read lists the books finished in a year and year_review sums the year up. " +
+  "To recommend what to read next: reading_profile says what the person likes (authors, tags, ratings, what they " +
+  "dropped); series_next finds the next book of series they're reading; search_library searches their whole " +
+  "Grimmory library (all their ebooks, most of them unread), with library_facets for the genre, tag and author names " +
+  "to filter by and library_book for a book's description. Library books carry `tome`: what Tome knows of them " +
+  "(status, times read, rating), or null when Tome doesn't have the book. search_library hides books already read, " +
+  "being read or dropped. To act on a recommendation, queue_book it when it has tome.bookId, else add_book it.";
 
 type Json = Record<string, unknown>;
 
@@ -208,7 +215,93 @@ const TOOLS: Tool[] = [
       };
     },
   },
+  {
+    name: "search_library",
+    title: "Search the library",
+    description:
+      "Searches the person's whole Grimmory library (their ebooks, read or not) by free text and facets, about 20 books " +
+      "a page: title, authors, series, genres, tags, moods, pages, published date, format, Grimmory's ratings, and " +
+      "`tome`, what Tome knows of the book (bookId, status, times read, rating) or null when Tome doesn't have it. " +
+      "Books already read, being read or dropped are left out (counted in `hidden`) unless includeRead is true.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Free text over title, series, author, genre, tag and ISBN." },
+        facets: {
+          type: "array",
+          items: { type: "string" },
+          description: 'Filters as "key:value", e.g. ["genre:Science Fiction", "author:Ann Leckie", "tag:space opera"]. library_facets lists the keys and values.',
+        },
+        facetLogic: { type: "string", enum: ["and", "or", "or not"], description: 'How facets combine (default "and").' },
+        sort: { type: "string", description: 'Fields, comma-separated, "-" first for descending: e.g. "-addedOn", "seriesName,seriesNumber".' },
+        cursor: { type: "string", description: "nextCursor from the previous page." },
+        includeRead: { type: "boolean", description: "Also show books already read, being read or dropped." },
+      },
+    },
+    write: false,
+    run: (a) => libraryService.search(a),
+  },
+  {
+    name: "library_facets",
+    title: "List the library's facets",
+    description:
+      "The genres, tags, moods, authors, series, publishers and languages in the Grimmory library, with how many books " +
+      "have each when Grimmory says: the exact names search_library's facets take.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        facet: { type: "string", description: 'Only this kind, e.g. "genre", "tag", "author".' },
+        query: { type: "string", description: "Only the values of books matching this text." },
+        limit: { type: "integer", minimum: 1, maximum: 1000, description: "Values per kind at most (default 100)." },
+      },
+    },
+    write: false,
+    run: (a) => libraryService.facets(a),
+  },
+  {
+    name: "library_book",
+    title: "Get a library book",
+    description: "One Grimmory book with its description, and what Tome knows of it.",
+    inputSchema: {
+      type: "object",
+      properties: { id: { type: "integer", description: "The Grimmory book's id, from search_library." } },
+      required: ["id"],
+    },
+    write: false,
+    run: (a) => libraryService.book(a),
+  },
+  {
+    name: "series_next",
+    title: "Find the next book in series",
+    description:
+      "For the series the person has been reading in Tome, most recent first: the furthest book finished and the next " +
+      "one in the Grimmory library not yet read, with how many more follow. `gaps` lists series whose next book isn't " +
+      "in the library (unless Grimmory knows the series is finished).",
+    inputSchema: {
+      type: "object",
+      properties: { limit: { type: "integer", minimum: 1, maximum: 40, description: "How many series to look at (default 15)." } },
+    },
+    write: false,
+    run: (a) => libraryService.seriesNext(a),
+  },
+  {
+    name: "reading_profile",
+    title: "Sum up the person's reading taste",
+    description:
+      "What the person likes, from every book finished in Tome: totals, books per year, ratings, lengths and formats; " +
+      "top authors and tags with their average rating; favourites (rated 4 or 5), least liked (1 or 2), re-reads, " +
+      "the latest books and the books they dropped.",
+    inputSchema: {
+      type: "object",
+      properties: { since: { type: "integer", minimum: 1900, maximum: 2100, description: "Only reads from this year on, for recent taste." } },
+    },
+    write: false,
+    run: (a) => libraryService.readingProfile(a),
+  },
 ];
+
+/** Tools that read Grimmory, outside Tome. */
+const LIBRARY_TOOLS = new Set(["search_library", "library_facets", "library_book", "series_next"]);
 
 /** A JSON-RPC message, as far as this server reads one. */
 interface Message {
@@ -236,7 +329,7 @@ async function callTool(params: Json, access: TokenAccess) {
   try {
     return { value: toolResult(await tool.run(args)) };
   } catch (error) {
-    if (error instanceof BacklogError || error instanceof ManualBookError || error instanceof ToolInputError) return { value: toolResult(error.message, true) };
+    if (error instanceof BacklogError || error instanceof ManualBookError || error instanceof ToolInputError || error instanceof LibraryError) return { value: toolResult(error.message, true) };
     getLogger().error({ err: error, tool: tool.name }, "MCP tool failed");
     return { value: toolResult(`${tool.name} failed. Tome's log says why.`, true) };
   }
@@ -271,7 +364,7 @@ export async function handleMessage(message: Message, access: TokenAccess): Prom
           title,
           description,
           inputSchema,
-          annotations: { readOnlyHint: !write, destructiveHint: false, idempotentHint: name === "queue_book" || !write, openWorldHint: name === "lookup_isbn" },
+          annotations: { readOnlyHint: !write, destructiveHint: false, idempotentHint: name === "queue_book" || !write, openWorldHint: name === "lookup_isbn" || LIBRARY_TOOLS.has(name) },
         })),
       });
     case "tools/call": {
