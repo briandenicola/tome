@@ -1,6 +1,6 @@
-import { eq, and, desc, sql, SQL, asc, gte, or } from "drizzle-orm";
+import { eq, and, desc, sql, SQL, asc, gte, or, inArray, isNull } from "drizzle-orm";
 import { BaseRepository } from "./base.repository";
-import { readingSessions, ReadingSession, NewReadingSession } from "@/lib/db/schema/reading-sessions";
+import { readingSessions, ReadingSession, NewReadingSession, type ReadingFormat } from "@/lib/db/schema/reading-sessions";
 import { books, Book } from "@/lib/db/schema/books";
 import { db } from "@/lib/db/sqlite";
 import { isValidDateFormat, isNotOrphaned } from "@/lib/db/sql-helpers";
@@ -816,6 +816,30 @@ export class SessionRepository extends BaseRepository<
 
      return results as SessionWithBook[];
    }
+
+  /**
+   * Sets the format of every read of these books that has none, or of every read with `overwrite`. Returns the ids
+   * of the books whose reads changed, and how many reads changed.
+   */
+  async setFormatForBooks(
+    bookIds: number[],
+    format: ReadingFormat,
+    overwrite = false
+  ): Promise<{ sessionsUpdated: number; bookIds: number[] }> {
+    const changed: Array<{ bookId: number }> = [];
+    // In chunks, to stay well under SQLite's limit on bound parameters.
+    for (let i = 0; i < bookIds.length; i += 500) {
+      const chunk = bookIds.slice(i, i + 500);
+      const rows = this.getDatabase()
+        .update(readingSessions)
+        .set({ format, updatedAt: new Date() })
+        .where(overwrite ? inArray(readingSessions.bookId, chunk) : and(inArray(readingSessions.bookId, chunk), isNull(readingSessions.format)))
+        .returning({ bookId: readingSessions.bookId })
+        .all() as Array<{ bookId: number }>;
+      changed.push(...rows);
+    }
+    return { sessionsUpdated: changed.length, bookIds: [...new Set(changed.map((r) => r.bookId))] };
+  }
 }
 
 // Singleton instance

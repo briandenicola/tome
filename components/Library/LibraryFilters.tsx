@@ -100,6 +100,9 @@ interface LibraryFiltersProps {
   availableTags: string[];
   noTags?: boolean;
   onNoTagsChange?: (noTags: boolean) => void;
+  /** Books with a finished read that has no format: "all", or a year. Shown as a pill that clears it. */
+  noFormat?: string;
+  onNoFormatClear?: () => void;
   sortBy: string;
   onSortChange: (sort: string) => void;
   loading?: boolean;
@@ -125,6 +128,8 @@ export function LibraryFilters({
   availableTags,
   noTags = false,
   onNoTagsChange,
+  noFormat,
+  onNoFormatClear,
   sortBy,
   onSortChange,
   loading = false,
@@ -217,8 +222,8 @@ export function LibraryFilters({
 
   // Memoize filter check
   const hasActiveFilters = useMemo(() =>
-    search || statusFilter !== "all" || ratingFilter !== "all" || shelfFilter || selectedTags.length > 0 || noTags,
-    [search, statusFilter, ratingFilter, shelfFilter, selectedTags.length, noTags]
+    search || statusFilter !== "all" || ratingFilter !== "all" || shelfFilter || selectedTags.length > 0 || noTags || !!noFormat,
+    [search, statusFilter, ratingFilter, shelfFilter, selectedTags.length, noTags, noFormat]
   );
 
   // Clear all filters on Escape key
@@ -679,6 +684,23 @@ export function LibraryFilters({
                 {tag}
               </Button>
             ))}
+          </div>
+        )}
+
+        {/* Reads without a format, from the year review's "Not set" link */}
+        {noFormat && (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              onClick={onNoFormatClear}
+              disabled={loading || !onNoFormatClear}
+              variant="primary"
+              size="sm"
+              iconAfter={<X className="w-3 h-3" />}
+              title="Show every book again"
+            >
+              {noFormat === "all" ? "Format not set" : `Format not set · read in ${noFormat}`}
+            </Button>
           </div>
         )}
 

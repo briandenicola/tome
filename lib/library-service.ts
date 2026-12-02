@@ -14,6 +14,8 @@ export interface LibraryFilters {
   showOrphaned?: boolean;
   sortBy?: string;
   noTags?: boolean;
+  /** Books with a finished read that has no format: "all", or a year. */
+  noFormat?: string;
 }
 
 export interface PaginatedBooks {
@@ -28,7 +30,7 @@ export type BookWithStatus = BookWithStatusMinimal;
 
 /** The library's filters as the query string GET /api/books and GET /api/books/ids read. */
 function filterParams(filters: LibraryFilters): URLSearchParams {
-  const { status, search, tags, rating, shelf, showOrphaned, noTags, sortBy } = filters;
+  const { status, search, tags, rating, shelf, showOrphaned, noTags, noFormat, sortBy } = filters;
   const params = new URLSearchParams();
   if (status && status !== "all") params.set("status", status);
   if (search) params.set("search", search);
@@ -38,6 +40,7 @@ function filterParams(filters: LibraryFilters): URLSearchParams {
   if (showOrphaned) params.set("showOrphaned", "true");
   if (sortBy) params.set("sortBy", sortBy);
   if (noTags) params.set("noTags", "true");
+  if (noFormat) params.set("noFormat", noFormat);
   return params;
 }
 
@@ -58,6 +61,7 @@ export class LibraryService {
       showOrphaned: filters.showOrphaned,
       sortBy: filters.sortBy,
       noTags: filters.noTags,
+      noFormat: filters.noFormat,
     });
   }
 

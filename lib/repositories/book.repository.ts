@@ -18,6 +18,25 @@ export interface BookFilter {
   shelfIds?: number[]; // Filter by books on specific shelves (OR logic - book must be on ANY shelf)
   excludeShelfId?: number; // Exclude books on this shelf (used for "Add Books to Shelf" modal)
   noTags?: boolean; // Filter for books without any tags
+  /**
+   * Books with a finished read that has no format: "all" for a read in any year, or a year ("2026") for a read
+   * finished then. A book from Audiobookshelf or Grimmory never matches: its format follows from where it came from.
+   */
+  noFormat?: string;
+}
+
+/** The SQL for BookFilter.noFormat; undefined when the value isn't "all" or a year. */
+export function noFormatCondition(noFormat: string): SQL | undefined {
+  const year = noFormat === "all" ? null : /^\d{4}$/.test(noFormat) ? noFormat : undefined;
+  if (year === undefined) return undefined;
+  return sql`${books.source} NOT IN ('audiobookshelf', 'grimmory') AND EXISTS (
+    SELECT 1 FROM ${readingSessions} rs
+    WHERE rs.book_id = ${books.id}
+      AND rs.status = 'read'
+      AND rs.format IS NULL
+      AND rs.completed_date IS NOT NULL
+      ${year === null ? sql`` : sql`AND substr(rs.completed_date, 1, 4) = ${year}`}
+  )`;
 }
 
 export interface BookWithStatus extends Book {
@@ -390,6 +409,12 @@ export class BookRepository extends BaseRepository<Book, NewBook, typeof books> 
       if (ratingCondition) {
         conditions.push(ratingCondition);
       }
+    }
+
+    // Reads without a format
+    if (filters.noFormat) {
+      const formatCondition = noFormatCondition(filters.noFormat);
+      if (formatCondition) conditions.push(formatCondition);
     }
 
     // Status filter (requires join with sessions)
@@ -779,6 +804,12 @@ export class BookRepository extends BaseRepository<Book, NewBook, typeof books> 
       if (ratingCondition) {
         conditions.push(ratingCondition);
       }
+    }
+
+    // Reads without a format
+    if (filters.noFormat) {
+      const formatCondition = noFormatCondition(filters.noFormat);
+      if (formatCondition) conditions.push(formatCondition);
     }
 
     // Status filter (requires join with sessions)

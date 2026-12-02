@@ -1,6 +1,6 @@
 "use client";
 
-import { Tags, Library as ShelfIcon, Trash2, CheckCheck } from "lucide-react";
+import { Tags, Library as ShelfIcon, Trash2, CheckCheck, BookOpen } from "lucide-react";
 import { cn } from "@/utils/cn";
 import { Button } from "@/components/Utilities/Button";
 
@@ -11,6 +11,7 @@ interface LibraryBulkActionBarProps {
   onSelectAllMatching: () => void;
   onTags: () => void;
   onAddToShelf: () => void;
+  onFormat: () => void;
   onDelete: () => void;
   /** Clears the selection, which hides the bar. */
   onDone: () => void;
@@ -24,6 +25,7 @@ export function LibraryBulkActionBar({
   onSelectAllMatching,
   onTags,
   onAddToShelf,
+  onFormat,
   onDelete,
   onDone,
   loading = false,
@@ -72,6 +74,9 @@ export function LibraryBulkActionBar({
             title="Add to shelf"
           >
             <span className="hidden sm:inline">Add to shelf</span>
+          </Button>
+          <Button onClick={onFormat} disabled={loading || none} variant="primary" size="sm" icon={<BookOpen className="w-4 h-4" />} aria-label="Format" title="Set how these books were read">
+            <span className="hidden sm:inline">Format</span>
           </Button>
           <Button onClick={onDelete} disabled={loading || none} variant="danger" size="sm" icon={<Trash2 className="w-4 h-4" />} aria-label="Delete" title="Delete books">
             <span className="hidden sm:inline">Delete</span>

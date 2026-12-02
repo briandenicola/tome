@@ -31,6 +31,7 @@ export function useLibraryData(initialFilters?: Partial<LibraryFilters>) {
     filters.sortBy,
     filters.showOrphaned,
     filters.noTags,
+    filters.noFormat,
     filters.pagination.limit,
   ], [
     filters.status,
@@ -41,6 +42,7 @@ export function useLibraryData(initialFilters?: Partial<LibraryFilters>) {
     filters.sortBy,
     filters.showOrphaned,
     filters.noTags,
+    filters.noFormat,
     filters.pagination.limit,
   ]);
 
@@ -102,7 +104,8 @@ export function useLibraryData(initialFilters?: Partial<LibraryFilters>) {
         newFilters.rating !== undefined ||
         newFilters.shelf !== undefined ||
         newFilters.sortBy !== undefined ||
-        newFilters.noTags !== undefined
+        newFilters.noTags !== undefined ||
+        "noFormat" in newFilters
       ) {
         updated.pagination.skip = 0;
       }
@@ -171,6 +174,11 @@ export function useLibraryData(initialFilters?: Partial<LibraryFilters>) {
     updateFilters({ noTags });
   }, [updateFilters]);
 
+  // Reads-without-a-format filter function
+  const setNoFormat = useCallback((noFormat: string | undefined) => {
+    updateFilters({ noFormat });
+  }, [updateFilters]);
+
   // Pagination functions
   const setLimit = useCallback((limit: number) => {
     updateFilters({ pagination: { limit, skip: filters.pagination.skip } });
@@ -203,6 +211,7 @@ export function useLibraryData(initialFilters?: Partial<LibraryFilters>) {
     setShelf,
     setSortBy,
     setNoTags,
+    setNoFormat,
     setLimit,
     setSkip,
 

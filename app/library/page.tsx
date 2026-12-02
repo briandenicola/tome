@@ -14,6 +14,9 @@ import ManualBookModal from "@/components/Modals/ManualBookModal";
 import { LibraryBulkActionBar } from "@/components/Library/LibraryBulkActionBar";
 import { BulkTagModal } from "@/components/Library/BulkTagModal";
 import { BulkDeleteBooksModal } from "@/components/Library/BulkDeleteBooksModal";
+import { BulkFormatModal } from "@/components/Library/BulkFormatModal";
+import { FORMAT_LABELS } from "@/lib/utils/reading-format";
+import type { ReadingFormat } from "@/lib/db/schema/reading-sessions";
 import { ShelfSelectionModal } from "@/components/ShelfManagement/ShelfSelectionModal";
 import { tagApi } from "@/lib/api/domains/tag/api";
 
@@ -69,6 +72,10 @@ function LibraryPageContent() {
     setIsReady(true);
   }, [searchParams]);
 
+  // The reads-without-a-format filter, kept in the URL whatever else changes; the call sites below that change other
+  // filters don't pass it, so it's read from here.
+  const noFormatRef = useRef<string | undefined>(searchParams?.get("noFormat") || undefined);
+
   // Function to update URL with current filters
   const updateURL = useCallback((currentFilters: any) => {
     const params = new URLSearchParams();
@@ -94,6 +101,10 @@ function LibraryPageContent() {
     if (currentFilters.noTags) {
       params.set('noTags', 'true');
     }
+    const noFormat = 'noFormat' in currentFilters ? currentFilters.noFormat : noFormatRef.current;
+    if (noFormat) {
+      params.set('noFormat', noFormat);
+    }
 
     const queryString = params.toString();
     const newPath = queryString ? `/library?${queryString}` : '/library';
@@ -117,6 +128,7 @@ function LibraryPageContent() {
     setShelf,
     setSortBy,
     setNoTags,
+    setNoFormat,
     filters,
     refresh,
   } = useLibraryData({
@@ -127,7 +139,9 @@ function LibraryPageContent() {
     shelf: searchParams?.get("shelf") ? parseInt(searchParams.get("shelf")!) : undefined,
     sortBy: searchParams?.get("sort") || undefined,
     noTags: searchParams?.get("noTags") === "true" || undefined,
+    noFormat: searchParams?.get("noFormat") || undefined,
   });
+  noFormatRef.current = filters.noFormat;
 
   // Performance monitoring - track page load times
   useEffect(() => {
@@ -509,6 +523,7 @@ function LibraryPageContent() {
     setShelf(undefined);
     setSortBy(undefined);
     setNoTags(undefined);
+    setNoFormat(undefined);
 
     // Update URL to remove all filter parameters
     router.replace('/library');
@@ -520,11 +535,11 @@ function LibraryPageContent() {
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const selecting = selectedIds.size > 0;
   const [bulkBusy, setBulkBusy] = useState(false);
-  const [bulkModal, setBulkModal] = useState<"tags" | "shelf" | "delete" | null>(null);
+  const [bulkModal, setBulkModal] = useState<"tags" | "shelf" | "format" | "delete" | null>(null);
 
   // A selection belongs to the filters it was made under: changing them starts over, so an action never reaches
   // books that aren't on screen any more.
-  const filterKey = JSON.stringify([filters.search, filters.status, filters.tags, filters.rating, filters.shelf, filters.noTags]);
+  const filterKey = JSON.stringify([filters.search, filters.status, filters.tags, filters.rating, filters.shelf, filters.noTags, filters.noFormat]);
   useEffect(() => {
     setSelectedIds(new Set());
   }, [filterKey]);
@@ -587,6 +602,45 @@ function LibraryPageContent() {
       toast.error("Couldn't add the books to the shelf");
     }
   }, [selectedIds, availableShelves, filters.shelf, refresh]);
+
+  const handleNoFormatClear = useCallback(() => {
+    setNoFormat(undefined);
+    updateURL({
+      search: filters.search,
+      status: filters.status || 'all',
+      tags: filters.tags || [],
+      rating: filters.rating || 'all',
+      shelf: filters.shelf,
+      sort: filters.sortBy || 'created',
+      noTags: filters.noTags,
+      noFormat: undefined,
+    });
+  }, [setNoFormat, updateURL, filters.search, filters.status, filters.tags, filters.rating, filters.shelf, filters.sortBy, filters.noTags]);
+
+  const handleBulkFormat = useCallback(async (format: ReadingFormat, overwrite: boolean) => {
+    try {
+      const response = await fetch("/api/books/bulk-format", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bookIds: Array.from(selectedIds), format, overwrite }),
+      });
+      if (!response.ok) throw new Error();
+      const result: { sessionsUpdated: number; booksUpdated: number } = await response.json();
+      const reads = `${result.sessionsUpdated} ${result.sessionsUpdated === 1 ? "read" : "reads"}`;
+      toast.success(
+        result.sessionsUpdated === 0
+          ? "Nothing to change: those reads already have a format"
+          : `Set ${reads} of ${plural(result.booksUpdated)} to ${FORMAT_LABELS[format].toLowerCase()}`
+      );
+      setBulkModal(null);
+      // Under the "format not set" filter, the books just set drop out of the list, so the selection goes too.
+      if (filters.noFormat) setSelectedIds(new Set());
+      libraryService.clearCache();
+      await refresh();
+    } catch {
+      toast.error("Couldn't set the format");
+    }
+  }, [selectedIds, filters.noFormat, refresh]);
 
   const handleBulkDelete = useCallback(async () => {
     setBulkBusy(true);
@@ -651,6 +705,8 @@ function LibraryPageContent() {
         loadingShelves={loadingShelves}
         noTags={filters.noTags || false}
         onNoTagsChange={handleNoTagsChange}
+        noFormat={filters.noFormat}
+        onNoFormatClear={handleNoFormatClear}
         sortBy={filters.sortBy || "created"}
         onSortChange={handleSortChange}
         availableTags={availableTags}
@@ -684,6 +740,7 @@ function LibraryPageContent() {
           onSelectAllMatching={handleSelectAllMatching}
           onTags={() => setBulkModal("tags")}
           onAddToShelf={() => setBulkModal("shelf")}
+          onFormat={() => setBulkModal("format")}
           onDelete={() => setBulkModal("delete")}
           onDone={clearSelection}
           loading={bulkBusy}
@@ -705,6 +762,13 @@ function LibraryPageContent() {
         title={`Add ${plural(selectedIds.size)} to a shelf`}
         confirmButtonText="Add to shelf"
         allowKeepSelected={false}
+      />
+
+      <BulkFormatModal
+        isOpen={bulkModal === "format"}
+        onClose={() => setBulkModal(null)}
+        bookCount={selectedIds.size}
+        onSubmit={handleBulkFormat}
       />
 
       <BulkDeleteBooksModal

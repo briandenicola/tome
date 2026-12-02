@@ -12,6 +12,7 @@ const props = () => ({
   onSelectAllMatching: vi.fn(),
   onTags: vi.fn(),
   onAddToShelf: vi.fn(),
+  onFormat: vi.fn(),
   onDelete: vi.fn(),
   onDone: vi.fn(),
 });
@@ -25,8 +26,10 @@ describe("LibraryBulkActionBar", () => {
     expect(p.onSelectAllMatching).toHaveBeenCalled();
     fireEvent.click(screen.getByText("Tags"));
     fireEvent.click(screen.getByText("Add to shelf"));
+    fireEvent.click(screen.getByText("Format"));
     fireEvent.click(screen.getByText("Delete"));
     expect(p.onTags).toHaveBeenCalled();
+    expect(p.onFormat).toHaveBeenCalled();
     expect(p.onAddToShelf).toHaveBeenCalled();
     expect(p.onDelete).toHaveBeenCalled();
   });
@@ -35,6 +38,7 @@ describe("LibraryBulkActionBar", () => {
     const { rerender } = render(<LibraryBulkActionBar {...props()} selectedCount={0} />);
     expect(screen.getByText("Delete").closest("button")).toBeDisabled();
     expect(screen.getByText("Tags").closest("button")).toBeDisabled();
+    expect(screen.getByText("Format").closest("button")).toBeDisabled();
 
     rerender(<LibraryBulkActionBar {...props()} selectedCount={120} />);
     expect(screen.queryByText(/Select all/)).not.toBeInTheDocument();

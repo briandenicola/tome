@@ -217,7 +217,7 @@ export function ReadingReport() {
               icon={<Clock className="w-4 h-4 text-[var(--accent)]" />}
             />
           </div>
-          <FormatSplit formats={s.formats} total={s.count} />
+          <FormatSplit formats={s.formats} total={s.count} year={report!.year} />
 
           {/* Table, from small tablets up */}
           <div className="hidden sm:block overflow-x-auto">
@@ -398,7 +398,7 @@ function Tile({ label, value, hint, icon }: { label: string; value: string; hint
   );
 }
 
-function FormatSplit({ formats, total }: { formats: Report["summary"]["formats"]; total: number }) {
+function FormatSplit({ formats, total, year }: { formats: Report["summary"]["formats"]; total: number; year: number }) {
   const known = (Object.keys(FORMATS) as Format[]).filter((f) => formats[f] > 0);
   if (known.length === 0 || total === 0) return null;
   return (
@@ -416,10 +416,14 @@ function FormatSplit({ formats, total }: { formats: Report["summary"]["formats"]
           </span>
         ))}
         {formats.unknown > 0 && (
-          <span className="inline-flex items-center gap-1.5">
+          <Link
+            href={`/library?noFormat=${year}`}
+            title="See these books in the library, where you can set their format"
+            className="inline-flex items-center gap-1.5 hover:text-[var(--accent)] hover:underline"
+          >
             <span className="w-2.5 h-2.5 rounded-full bg-[color:color-mix(in_srgb,var(--foreground)_20%,transparent)]" />
             Not set <span className="font-semibold text-[var(--foreground)]">{formats.unknown}</span>
-          </span>
+          </Link>
         )}
       </div>
     </div>

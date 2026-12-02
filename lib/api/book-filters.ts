@@ -21,6 +21,7 @@ export function parseBookFilters(searchParams: URLSearchParams): { filters: Book
       showOrphaned,
       orphanedOnly: showOrphaned,
       noTags: searchParams.get("noTags") === "true",
+      noFormat: searchParams.get("noFormat") || undefined,
     },
     sortBy: searchParams.get("sortBy") || undefined,
   };

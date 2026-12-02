@@ -304,7 +304,7 @@ function Review({ data }: { data: YearReview }) {
           href={(name) => `/library?tags=${encodeURIComponent(name)}`}
           empty="No tags on this year's books."
         />
-        <Formats formats={data.formats} total={totals.books} />
+        <Formats formats={data.formats} total={totals.books} year={data.year} />
       </section>
     </>
   );
@@ -423,7 +423,7 @@ function Ranking({
   );
 }
 
-function Formats({ formats, total }: { formats: YearReview["formats"]; total: number }) {
+function Formats({ formats, total, year }: { formats: YearReview["formats"]; total: number; year: number }) {
   const known = (Object.keys(FORMAT_LABEL) as Format[]).filter((f) => formats[f] > 0);
   return (
     <div className="rounded-lg border border-[var(--border-color)] bg-[var(--card-bg)] p-4 space-y-3">
@@ -453,12 +453,18 @@ function Formats({ formats, total }: { formats: YearReview["formats"]; total: nu
               </li>
             ))}
             {formats.unknown > 0 && (
-              <li className={cn("flex items-center justify-between", muted(60))}>
-                <span className="inline-flex items-center gap-2">
-                  <span className="w-3 h-3 rounded-full bg-[color:color-mix(in_srgb,var(--foreground)_20%,transparent)]" />
-                  Not set
-                </span>
-                <span className="font-mono text-xs">{formats.unknown}</span>
+              <li>
+                <Link
+                  href={`/library?noFormat=${year}`}
+                  title="See these books in the library, where you can set their format"
+                  className={cn("flex items-center justify-between hover:text-[var(--accent)] group", muted(60))}
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <span className="w-3 h-3 rounded-full bg-[color:color-mix(in_srgb,var(--foreground)_20%,transparent)]" />
+                    <span className="group-hover:underline">Not set</span>
+                  </span>
+                  <span className="font-mono text-xs">{formats.unknown}</span>
+                </Link>
               </li>
             )}
           </ul>
