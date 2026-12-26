@@ -79,6 +79,27 @@ describe("BookHeader", () => {
     });
   });
 
+  describe("Undoing a status change", () => {
+    const undo = { status: "read" as const, progressLogs: 0 };
+
+    test("offers the way back to the earlier read", () => {
+      const onUndoClick = vi.fn();
+      render(<BookHeader {...defaultProps} statusUndo={undo} onUndoClick={onUndoClick} />);
+      fireEvent.click(screen.getByText("Undo: back to Read"));
+      expect(onUndoClick).toHaveBeenCalledOnce();
+    });
+
+    test("says it cancels a re-read once progress is logged", () => {
+      render(<BookHeader {...defaultProps} selectedStatus="reading" statusUndo={{ ...undo, progressLogs: 2 }} onUndoClick={vi.fn()} />);
+      expect(screen.getByText("Cancel this re-read")).toBeInTheDocument();
+    });
+
+    test("isn't there with nothing to undo", () => {
+      render(<BookHeader {...defaultProps} statusUndo={null} onUndoClick={vi.fn()} />);
+      expect(screen.queryByText(/Undo|Cancel this/)).toBeNull();
+    });
+  });
+
   describe("Status Dropdown Interactions", () => {
     test("should toggle dropdown when status button clicked", () => {
       const setShowStatusDropdown = vi.fn();

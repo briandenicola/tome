@@ -20,6 +20,7 @@ import { lookupIsbn } from "@/lib/services/isbn-lookup.service";
  *
  * Each app item is linked to one Tome book: by ISBN, else by title and an author's surname, else the book is added.
  * The first sync of an app only records where everything is; after that, a sync logs what changed since the last one.
+ * An app's "finished" being taken back isn't a re-read by itself: Tome waits for reading to move on from the start.
  * Progress is a percentage. Several syncs on one day update that day's synced entry rather than adding more.
  */
 
@@ -110,6 +111,9 @@ export class BookIndex {
 // --- Syncing ---
 
 const running = new Set<ReadingSourceId>();
+
+/** Reading that picks up at or past this, after a finish was taken back, is the end of the old read, not a new one. */
+const REREAD_STARTS_BELOW = 90;
 
 export class SourceSyncService {
   constructor(private readonly sources: Record<ReadingSourceId, ReadingSource> = SOURCES) {}
@@ -228,6 +232,17 @@ export class SourceSyncService {
     const before = link ?? { lastProgress: 0, lastFinished: false };
     if (link && item.progress === link.lastProgress && item.finished === link.lastFinished) return;
 
+    // A finished item that's no longer finished may only have had its status changed in the app, by accident or by an
+    // import. Tome keeps the book read, notes where the app now has it, and starts a re-read once reading moves on
+    // from there. Until then the link still counts as finished, so marking it read again in the app changes nothing.
+    if (link?.lastFinished && !(await this.isBeingRead(link.bookId))) {
+      const startedAgain = !item.finished && link.lastProgress < REREAD_STARTS_BELOW && item.progress > link.lastProgress;
+      if (!startedAgain) {
+        await sourceLinkRepository.update(link.id, { ...seen, lastFinished: true });
+        return;
+      }
+    }
+
     // There's new reading: find the Tome book, or add it.
     let bookId = link?.bookId ?? null;
     let matchedBy: SourceLink["matchedBy"] = link?.matchedBy ?? null;
@@ -343,6 +358,10 @@ export class SourceSyncService {
     return true;
   }
 
+  private async isBeingRead(bookId: number | null): Promise<boolean> {
+    return bookId !== null && (await sessionRepository.findActiveByBookId(bookId))?.status === "reading";
+  }
+
   private async detailed(source: ReadingSource, item: SourceItem): Promise<SourceItem> {
     return item.title ? item : source.details(item);
   }
@@ -413,7 +432,7 @@ export class SourceSyncService {
   /**
    * Logs what changed since the app's last report. Returns what it did.
    * - Finished in the app: the book is marked read, on the day it was finished when the app says.
-   * - Reading again after finishing: Tome starts a re-read.
+   * - Reading again after finishing (see syncItem for what counts): Tome starts a re-read.
    * - Otherwise: the progress is logged for today, or today's synced entry is moved on.
    * Tome is never moved backwards: if it's already further on (logged by hand or from another app), nothing is logged.
    */

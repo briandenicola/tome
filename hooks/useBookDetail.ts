@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/utils/toast";
-import { bookApi } from "@/lib/api";
+import { bookApi, type StatusUndo } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 
 export interface Book {
@@ -26,6 +26,8 @@ export interface Book {
   totalReads?: number;
   hasCompletedReads?: boolean;
   hasFinishedSessions?: boolean;
+  /** What undoing the last status change would go back to. */
+  statusUndo?: StatusUndo | null;
   activeSession?: {
     id: number;
     status: string;

@@ -17,6 +17,7 @@ import RatingModal from "@/components/Modals/RatingModal";
 import ProgressEditModal from "@/components/Modals/ProgressEditModal";
 import RereadConfirmModal from "@/components/Modals/RereadConfirmModal";
 import ArchiveSessionModal from "@/components/Modals/ArchiveSessionModal";
+import UndoStatusModal from "@/components/Modals/UndoStatusModal";
 import PageCountEditModal from "@/components/Modals/PageCountEditModal";
 import ManualBookModal from "@/components/Modals/ManualBookModal";
 import RemoveBookModal from "@/components/Modals/RemoveBookModal";
@@ -84,6 +85,7 @@ export default function BookDetailPage() {
     handleCompleteBook,
     handleStartReread,
     handleMarkAsDNF,
+    handleUndoStatus,
   } = useBookStatus(book, bookProgressHook.progress, bookId);
 
   // Set dynamic page title
@@ -196,6 +198,7 @@ export default function BookDetailPage() {
   const [showStatusDropdown, setShowStatusDropdown] = useState(false);
   const [showProgressModeDropdown, setShowProgressModeDropdown] = useState(false);
   const [showRereadConfirmation, setShowRereadConfirmation] = useState(false);
+  const [showUndoConfirmation, setShowUndoConfirmation] = useState(false);
   const [showPageCountModal, setShowPageCountModal] = useState(false);
   const [showTagEditor, setShowTagEditor] = useState(false);
   const [showShelfEditor, setShowShelfEditor] = useState(false);
@@ -368,6 +371,12 @@ export default function BookDetailPage() {
     setShowRereadConfirmation(false);
   }
 
+  // Take back the last status change, asking first when that deletes logged progress
+  function handleUndoClick() {
+    if (book?.statusUndo?.progressLogs) setShowUndoConfirmation(true);
+    else handleUndoStatus();
+  }
+
   // Handle page count editing (works for both null and existing values)
   function handlePageCountClick() {
     setShowPageCountModal(true);
@@ -470,6 +479,8 @@ export default function BookDetailPage() {
           hasCompletedReads={book.hasCompletedReads || false}
           hasFinishedSessions={book.hasFinishedSessions || false}
           hasActiveSession={!!book.activeSession}
+          statusUndo={book.statusUndo}
+          onUndoClick={handleUndoClick}
         />
 
         {/* Main Content Area */}
@@ -751,6 +762,7 @@ export default function BookDetailPage() {
         currentPageCount={book.totalPages ?? null}
         currentRating={book.rating}
         defaultStartDate={book.activeSession?.startedDate ?? undefined}
+        onRestorePrevious={book.statusUndo?.status === "read" ? handleUndoClick : undefined}
       />
 
       {/* Manual status change from "reading" to "read" - uses mark-as-read API */}
@@ -797,6 +809,17 @@ export default function BookDetailPage() {
         onClose={handleCancelReread}
         onConfirm={handleConfirmReread}
         bookTitle={book.title}
+      />
+
+      <UndoStatusModal
+        isOpen={showUndoConfirmation}
+        onClose={() => setShowUndoConfirmation(false)}
+        onConfirm={() => {
+          setShowUndoConfirmation(false);
+          handleUndoStatus(true);
+        }}
+        bookTitle={book.title}
+        undo={book.statusUndo ?? null}
       />
 
       <ArchiveSessionModal

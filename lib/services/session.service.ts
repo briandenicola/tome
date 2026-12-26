@@ -4,6 +4,7 @@ import type { ReadingSession } from "@/lib/db/schema/reading-sessions";
 import { streakService } from "@/lib/services/streak.service";
 import { calibreService } from "@/lib/services/calibre.service";
 import { progressService } from "@/lib/services/progress.service";
+import { findStatusUndo } from "@/lib/services/status-undo";
 import { getLogger } from "@/lib/logger";
 
 /**
@@ -1262,8 +1263,8 @@ export class SessionService {
    * Delete a reading session and all associated progress logs
    *
    * This permanently deletes a session and its progress logs (cascading via foreign key).
-   * If the session being deleted is active, a new "to-read" session is automatically created
-   * to ensure the book maintains an active session.
+   * A book left with no active session and no finished read gets a new "to-read" session. One that still has a
+   * finished read stays as it was: deleting a stray re-read must not send a read book back to "to-read".
    *
    * Use Cases:
    * - Fixing mistakes (wrong book logged, test data)
@@ -1323,11 +1324,13 @@ export class SessionService {
     // Check if book still has an active session after deletion
     const remainingActiveSession = await sessionRepository.findActiveByBookId(bookId);
     
-    // Always create new "to-read" session if book has no active session
-    // This ensures books are never left without a way to track reading status
+    // Create a new "to-read" session if the book has neither an active session nor a finished one to take its
+    // status from. This ensures books are never left without a way to track reading status
     let newSessionCreated = false;
-    if (!remainingActiveSession) {
-      logger.info({ bookId }, "Creating new 'to-read' session - no active session remains");
+    if (!remainingActiveSession && (await sessionRepository.hasFinishedSessions(bookId))) {
+      logger.info({ bookId }, "Book keeps the status of its finished read - no new session needed");
+    } else if (!remainingActiveSession) {
+      logger.info({ bookId }, "Creating new 'to-read' session - no session remains");
 
       // Calculate next session number to avoid numbering conflicts (fix for issue #413)
       const nextSessionNumber = await sessionRepository.getNextSessionNumber(bookId);
@@ -1373,6 +1376,46 @@ export class SessionService {
       wasActive,
       newSessionCreated,
     };
+  }
+
+  /**
+   * Takes back the last status change: deletes the session it opened, so the book is again as its previous session
+   * left it (read, dropped, or still being read). Returns that session.
+   *
+   * @param discardProgress - Progress logged since the change is deleted with it; without this, that's refused
+   * @throws {SessionValidationError} If there's nothing to undo, or progress would be lost without `discardProgress`
+   */
+  async undoStatusChange(bookId: number, discardProgress = false): Promise<ReadingSession> {
+    const undo = await findStatusUndo(bookId);
+    if (!undo) {
+      throw new SessionValidationError("There's no status change to undo for this book.", "NOTHING_TO_UNDO", 409);
+    }
+    const { current, previous, progressLogs } = undo;
+    if (progressLogs > 0 && !discardProgress) {
+      throw new SessionValidationError(
+        `Progress has been logged since (${progressLogs}). Undoing the change deletes it.`,
+        "PROGRESS_WOULD_BE_LOST",
+        409
+      );
+    }
+
+    // Deleted first: a book can have only one active session
+    await sessionRepository.delete(current.id);
+    let restored = previous;
+    if (previous.status === "reading") {
+      // It was archived, and given an end date, when the book moved to the backlog
+      restored = (await sessionRepository.update(previous.id, { isActive: true, completedDate: null })) ?? previous;
+    }
+    if (current.status === "read-next") {
+      await sessionRepository.reindexReadNextOrders();
+    }
+    getLogger().info(
+      { bookId, deletedSession: current.id, restoredSession: previous.id, status: previous.status, progressLogs },
+      "Undid a status change"
+    );
+    await this.updateStreakSystem();
+    await this.invalidateCache(bookId);
+    return restored;
   }
 
   /**

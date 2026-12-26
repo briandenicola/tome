@@ -5,6 +5,7 @@ import type { ReadingSession } from "@/lib/db/schema/reading-sessions";
 import type { ProgressLog } from "@/lib/db/schema/progress-logs";
 import type { BookFilter } from "@/lib/repositories/book.repository";
 import type { ICalibreService } from "@/lib/services/calibre.service";
+import { findStatusUndo, type StatusUndo } from "@/lib/services/status-undo";
 import { getLogger } from "@/lib/logger";
 
 /**
@@ -16,6 +17,8 @@ export interface BookWithDetails extends Book {
   hasCompletedReads: boolean;
   hasFinishedSessions: boolean;
   totalReads: number;
+  /** What undoing the last status change would go back to; null when there's nothing to undo. */
+  statusUndo?: StatusUndo | null;
 }
 
 /**
@@ -73,6 +76,7 @@ export class BookService {
 
     // Check if book has any finished sessions (read or DNF)
     const hasFinishedSessions = await sessionRepository.hasFinishedSessions(bookId);
+    const undo = await findStatusUndo(bookId);
 
     return {
       ...result.book,
@@ -81,6 +85,7 @@ export class BookService {
       hasCompletedReads: result.totalReads > 0,
       hasFinishedSessions,
       totalReads: result.totalReads,
+      statusUndo: undo && { status: undo.status, progressLogs: undo.progressLogs },
     };
   }
 

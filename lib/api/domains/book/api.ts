@@ -22,6 +22,7 @@ import type {
   MarkAsReadRequest,
   MarkAsReadResponse,
   StartRereadResponse,
+  BookStatus,
   CompleteBookRequest,
   CompleteBookResponse,
   BookDetail,
@@ -318,6 +319,19 @@ export const bookApi = {
     return baseApiClient["post"]<void, StartRereadResponse>(
       `/api/books/${bookId}/reread`,
       undefined
+    );
+  },
+
+  /**
+   * Take back the last status change, returning the book to its previous read
+   *
+   * @param discardProgress - Also delete progress logged since the change; refused without it
+   * @throws {ApiError} When there's nothing to undo, or progress would be lost
+   */
+  undoStatus: (bookId: string | number, discardProgress: boolean): Promise<{ status: BookStatus }> => {
+    return baseApiClient["post"]<{ discardProgress: boolean }, { status: BookStatus }>(
+      `/api/books/${bookId}/status/undo`,
+      { discardProgress }
     );
   },
 

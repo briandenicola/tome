@@ -29,6 +29,8 @@ interface CompleteBookModalProps {
   currentPageCount: number | null;
   currentRating?: number | null;
   defaultStartDate?: string; // YYYY-MM-DD format (ADR-014)
+  /** Set when the book was already read before its last status change: goes back to that read instead of adding one. */
+  onRestorePrevious?: () => void;
 }
 
 export default function CompleteBookModal({
@@ -40,6 +42,7 @@ export default function CompleteBookModal({
   currentPageCount,
   currentRating,
   defaultStartDate,
+  onRestorePrevious,
 }: CompleteBookModalProps) {
   // Page count state (only shown if not already set)
   const [pageCount, setPageCount] = useState("");
@@ -230,6 +233,20 @@ export default function CompleteBookModal({
       <p className="text-sm text-[var(--subheading-text)] mb-6">
         Mark <i>{bookTitle}</i> as read. Fill in the details below to track your reading journey.
       </p>
+
+      {onRestorePrevious && (
+        <div className="mb-6 p-3 rounded border border-[var(--border-color)] bg-[var(--background)] text-sm text-[var(--foreground)]">
+          <p>You&apos;ve already read this book. Completing it here adds another read to its history.</p>
+          <button
+            type="button"
+            onClick={onRestorePrevious}
+            disabled={isSubmitting}
+            className="mt-2 font-semibold text-[var(--accent)] hover:underline disabled:opacity-50"
+          >
+            Go back to my earlier read instead
+          </button>
+        </div>
+      )}
 
       {/* Page Count (only shown if not already set) */}
       {!currentPageCount && (

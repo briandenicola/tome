@@ -1,10 +1,11 @@
 import Image from "next/image";
 import Link from "next/link";
-import { BookOpen, ChevronDown, Check, Lock, Pencil } from "lucide-react";
+import { BookOpen, ChevronDown, Check, Lock, Pencil, Undo2 } from "lucide-react";
 import { cn } from "@/utils/cn";
 import { STATUS_CONFIG, type BookStatus } from "@/utils/statusConfig";
 import { StarRating } from "@/components/Utilities/StarRating";
 import { getCoverUrl } from "@/lib/utils/cover-url";
+import type { StatusUndo } from "@/lib/api";
 
 interface BookHeaderProps {
   book: {
@@ -26,6 +27,9 @@ interface BookHeaderProps {
   hasCompletedReads: boolean;
   hasFinishedSessions: boolean;
   hasActiveSession: boolean;
+  /** Set when the last status change can be taken back. */
+  statusUndo?: StatusUndo | null;
+  onUndoClick?: () => void;
 }
 
 export default function BookHeader({
@@ -43,6 +47,8 @@ export default function BookHeader({
   hasCompletedReads,
   hasFinishedSessions,
   hasActiveSession,
+  statusUndo,
+  onUndoClick,
 }: BookHeaderProps) {
   // Status options with conditional disabling based on current status
   const statusOptions = [
@@ -164,6 +170,19 @@ export default function BookHeader({
 
         {showStatusDropdown && <StatusDropdownMenu />}
       </div>
+
+      {/* Undo the last status change */}
+      {statusUndo && onUndoClick && selectedStatus !== "read" && selectedStatus !== "dnf" && (
+        <button
+          onClick={onUndoClick}
+          className="w-full flex items-center justify-center gap-2 text-sm font-semibold text-[var(--accent)] hover:underline"
+        >
+          <Undo2 className="w-4 h-4" />
+          <span>
+            {statusUndo.progressLogs > 0 ? "Cancel this re-read" : `Undo: back to ${STATUS_CONFIG[statusUndo.status].labels.long}`}
+          </span>
+        </button>
+      )}
 
       {/* Rating Display */}
       {(rating || selectedStatus === "read") && (

@@ -176,6 +176,18 @@ export interface StartRereadResponse {
 }
 
 // ============================================================================
+// Undo Status API Types
+// ============================================================================
+
+/** What undoing a book's last status change would do. */
+export interface StatusUndo {
+  /** The status the book goes back to. */
+  status: "read" | "dnf" | "reading";
+  /** Progress logged since the change, which undoing it deletes. */
+  progressLogs: number;
+}
+
+// ============================================================================
 // Complete Book API Types
 // ============================================================================
 

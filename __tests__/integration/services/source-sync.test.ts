@@ -6,6 +6,7 @@ import { formatInTimeZone } from "date-fns-tz";
 import { setupTestDatabase, teardownTestDatabase, clearTestDatabase } from "../../helpers/db-setup";
 import { bookRepository, progressRepository, sessionRepository, sourceLinkRepository } from "@/lib/repositories";
 import { BookIndex, SourceSyncService, normalizeIsbn, normalizeTitle, surname } from "@/lib/services/source-sync.service";
+import { sessionService } from "@/lib/services/session.service";
 import { bookRemovalService } from "@/lib/services/book-removal.service";
 import { mapAbsItem, mapAbsProgress } from "@/lib/sources/audiobookshelf";
 import { grimmory, mapGrimmoryBooks, resetGrimmoryToken } from "@/lib/sources/grimmory";
@@ -288,6 +289,62 @@ describe("syncing", () => {
 
     // Still finished on the next sync: nothing more happens.
     expect(await service.sync("audiobookshelf")).toMatchObject({ updated: 0 });
+  });
+
+  test("un-finishing a book in the app, without reading it, leaves it read in Tome", async () => {
+    const book = await tomeBook("Piranesi", ["Susanna Clarke"]);
+    const source = fakeSource();
+    const service = new SourceSyncService({ audiobookshelf: source, grimmory: source });
+    const sync = async (over: Partial<SourceItem>) => {
+      source.set([item("li_1", over)]);
+      return service.sync("audiobookshelf");
+    };
+    await sync({ progress: 50 });
+    await sync({ progress: 100, finished: true });
+    const readOnly = async () => {
+      expect(await sessionRepository.findActiveByBookId(book.id)).toBeUndefined();
+      expect((await sessionRepository.findAllByBookId(book.id)).map((s) => s.status)).toEqual(["read"]);
+    };
+    await readOnly();
+
+    // Flipped to "reading" where the reading had got to, synced twice, nudged on a page, and flipped back.
+    for (const over of [{ progress: 98 }, { progress: 98 }, { progress: 98.6 }, { progress: 100, finished: true }, { progress: 100 }, { progress: 100, finished: true }]) {
+      expect(await sync(over)).toMatchObject({ updated: 0, finished: 0, added: 0, failed: 0 });
+      await readOnly();
+    }
+  });
+
+  test("reading a finished book again from the start is a re-read, once the reading moves on", async () => {
+    const book = await tomeBook("Piranesi", ["Susanna Clarke"]);
+    const source = fakeSource();
+    const service = new SourceSyncService({ audiobookshelf: source, grimmory: source });
+    const sync = async (over: Partial<SourceItem>) => {
+      source.set([item("li_1", over)]);
+      return service.sync("audiobookshelf");
+    };
+    await sync({ progress: 50 });
+    await sync({ progress: 100, finished: true });
+    await sync({ progress: 2 });
+    expect(await sessionRepository.findActiveByBookId(book.id)).toBeUndefined();
+    await sync({ progress: 9 });
+    expect(await sessionRepository.findActiveByBookId(book.id)).toMatchObject({ status: "reading", sessionNumber: 2 });
+    expect((await logsOf(book.id)).map((l) => l.currentPercentage)).toEqual([9]);
+    expect(await sync({ progress: 100, finished: true })).toMatchObject({ finished: 1 });
+    expect((await sessionRepository.findAllByBookId(book.id)).map((s) => s.status)).toEqual(["read", "read"]);
+  });
+
+  test("a re-read started in Tome is logged straight away", async () => {
+    const book = await tomeBook("Piranesi", ["Susanna Clarke"]);
+    const source = fakeSource();
+    const service = new SourceSyncService({ audiobookshelf: source, grimmory: source });
+    source.set([item("li_1", { progress: 50 })]);
+    await service.sync("audiobookshelf");
+    source.set([item("li_1", { progress: 100, finished: true })]);
+    await service.sync("audiobookshelf");
+    await sessionService.startReread(book.id);
+    source.set([item("li_1", { progress: 3 })]);
+    await service.sync("audiobookshelf");
+    expect((await logsOf(book.id)).map((l) => l.currentPercentage)).toEqual([3]);
   });
 
   test("a book without a page count waits for one, then catches up", async () => {
