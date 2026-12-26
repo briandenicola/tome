@@ -122,6 +122,7 @@ export interface UseBookStatusReturn {
   handleCompleteBook: (data: CompleteBookData) => Promise<void>;
   handleStartReread: () => Promise<void>;
   handleMarkAsDNF: (rating?: number, review?: string, completedDate?: string) => Promise<void>;
+  handleUndoStatus: (discardProgress?: boolean) => Promise<void>;
 }
 
 /**
@@ -149,8 +150,9 @@ export function useBookStatus(
   const derivedStatus = useMemo(() => {
     return book?.activeSession ? book.activeSession.status 
       : book?.hasCompletedReads ? "read" 
+      : book?.hasFinishedSessions ? "dnf"
       : "to-read";
-  }, [book?.id, book?.activeSession?.status, book?.hasCompletedReads, bookId]);
+  }, [book?.id, book?.activeSession?.status, book?.hasCompletedReads, book?.hasFinishedSessions, bookId]);
   
   // Only keep optimistic override state - null means "use derived status"
   const [optimisticStatus, setOptimisticStatus] = useState<string | null>(null);
@@ -399,6 +401,23 @@ export function useBookStatus(
     },
   });
 
+  // Mutation for taking back the last status change
+  const undoMutation = useMutation({
+    mutationFn: (discardProgress: boolean) => bookApi.undoStatus(bookId, discardProgress),
+    onSuccess: () => {
+      setOptimisticStatus(null);
+      invalidateBookQueries(queryClient, bookId);
+      toast.success("Status change undone");
+      onRefresh?.();
+    },
+    onError: (error) => {
+      getLogger().error({ err: error }, "Failed to undo status change");
+      // The book may have moved on (a sync logged progress, say): show where it is now
+      invalidateBookQueries(queryClient, bookId);
+      toast.error("Couldn't undo the status change");
+    },
+  });
+
   const handleUpdateStatus = useCallback(async (newStatus: string) => {
     // If marking as "read" from non-reading status, show CompleteBookModal
     if (newStatus === "read" && selectedStatus !== "read" && selectedStatus !== "reading") {
@@ -463,6 +482,15 @@ export function useBookStatus(
     setShowDNFModal(false);
   }, [markAsDNFMutation]);
 
+  const handleUndoStatus = useCallback(async (discardProgress = false) => {
+    setShowCompleteBookModal(false);
+    try {
+      await undoMutation.mutateAsync(discardProgress);
+    } catch {
+      // Told by the mutation's toast
+    }
+  }, [undoMutation]);
+
   return {
     selectedStatus,
     showReadConfirmation,
@@ -477,5 +505,6 @@ export function useBookStatus(
     handleCompleteBook,
     handleStartReread,
     handleMarkAsDNF,
+    handleUndoStatus,
   };
 }

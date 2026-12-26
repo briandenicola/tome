@@ -147,7 +147,7 @@ export async function PATCH(
  * DELETE /api/books/:id/sessions/:sessionId
  * Delete a reading session and all associated progress logs
  * 
- * If the session is active, a new "to-read" session will be created automatically.
+ * A book left with neither an active session nor a finished read gets a new "to-read" session.
  * 
  * Responses:
  * - 200: Session deleted successfully (returns metadata)

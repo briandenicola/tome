@@ -101,10 +101,11 @@ describe("Issue #413 - Session Number After Deletion", () => {
       completedDate: "2024-01-15",
     });
 
+    // Left unfinished: a finished read here would keep the book read, with no new session
     const session2 = await sessionRepository.create({
       bookId,
       sessionNumber: 2,
-      status: "read",
+      status: "reading",
       isActive: false,
       startedDate: "2024-02-01",
       completedDate: "2024-02-15",

@@ -329,6 +329,12 @@ Database (SQLite + Drizzle ORM)
 - Note: `rating` updates the book's rating (books.rating), not stored on session
 - Returns: updated ReadingSession
 
+**POST /api/books/:id/status/undo**
+- Take back the last status change: deletes the active session it opened, returning the book to its previous read
+- Body: `{ discardProgress? }`; required (true) when progress has been logged since, otherwise 409
+- 409 when there's nothing to undo. `GET /api/books/:id` says so ahead in `statusUndo` (`{ status, progressLogs }` or null)
+- Returns: the ReadingSession the book is back on
+
 **GET /api/books/:id/sessions**
 - Fetch all reading sessions for a book (supports re-reading history)
 - Returns: array of ReadingSession objects (sorted by sessionNumber desc)
